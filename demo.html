@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>行迹 · TripDots - 旅行收藏地图</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/lucide-react@latest"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { 
+      display: flex; justify-content: center; align-items: center; min-height: 100vh;
+      background: radial-gradient(120% 120% at 50% 0%, #FBF7EF 0%, #EFE7DA 100%);
+      font-family: "PingFang SC","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",sans-serif; 
+      color: #2A2521; 
+    }
+    .frame-wrap { 
+      display: flex; justify-content: center; align-items: center; min-height: 760px; padding: 24px;
+    }
+    .phone { 
+      position: relative; width: 390px; height: 720px; background: #FBF7EF; border-radius: 40px; overflow: hidden;
+      box-shadow: 0 30px 70px rgba(60,48,36,.28), 0 0 0 9px #25201C, 0 0 0 11px #3a332c; 
+      display: flex; flex-direction: column; 
+    }
+    .statusbar { 
+      display: flex; justify-content: space-between; align-items: center; 
+      padding: 14px 22px 8px; font-size: 12px; color: #8C8278; flex: 0 0 auto; 
+    }
+    .statusbar .brand { font-weight: 700; color: #2A2521; letter-spacing: .3px; }
+    .statusbar .dots { letter-spacing: -1px; font-size: 8px; }
+    .screen { position: relative; flex: 1; overflow: hidden; }
+    .muted { color: #9A9085; font-size: 12.5px; }
+    .h1 { font-size: 26px; font-weight: 800; letter-spacing: .5px; }
+    .sub { color: #9A9085; font-size: 13px; margin-top: 4px; }
+    .page { height: 100%; overflow-y: auto; padding: 8px 20px 90px; }
+    .cat-pill { color: #fff; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 20px; }
+    .cat-pill.sm { font-size: 10px; padding: 1px 7px; }
+    .thumb { 
+      width: 64px; height: 64px; border-radius: 16px; 
+      display: flex; align-items: center; justify-content: center; 
+      flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(255,255,255,.4); 
+    }
+    .thumb.sm { width: 52px; height: 52px; border-radius: 13px; }
+    .thumb.xs { width: 38px; height: 38px; border-radius: 10px; }
+    .map-top { 
+      position: absolute; top: 0; left: 0; right: 0; z-index: 5; 
+      padding: 10px 16px 14px; 
+      background: linear-gradient(#FBF7EF 55%, rgba(251,247,239,0)); 
+    }
+    .crumb-title { font-size: 20px; font-weight: 800; letter-spacing: .5px; padding: 4px 2px; }
+    .crumb { 
+      display: flex; align-items: center; gap: 2px; background: #fff; border: none; 
+      color: #4A4239; font-size: 14px; font-weight: 600; padding: 8px 14px 8px 8px; 
+      border-radius: 20px; box-shadow: 0 3px 10px rgba(70,55,40,.08); cursor: pointer;
+    }
+    .crumb b { color: #2A2521; margin-left: 2px; }
+    .chips { display: flex; gap: 8px; overflow-x: auto; }
+    .chip { 
+      flex: 0 0 auto; border: none; background: #fff; color: #6E665C; 
+      font-size: 13px; font-weight: 600; padding: 7px 15px; border-radius: 20px; 
+      box-shadow: 0 3px 10px rgba(70,55,40,.07); cursor: pointer;
+    }
+    .chip.on { background: #2A2521; color: #fff; }
+    .map-canvas { position: absolute; inset: 0; }
+    .map-canvas.zoom { animation: drill .42s cubic-bezier(.2,.9,.3,1) both; }
+    @keyframes drill { from { transform: scale(1.18); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .region { position: absolute; inset: 0; }
+    .map-svg { width: 100%; height: 100%; display: block; }
+    .hint-foot { 
+      position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%); 
+      background: rgba(42,37,33,.82); color: #fff; font-size: 11.5px; font-weight: 600; 
+      padding: 7px 15px; border-radius: 20px; white-space: nowrap; 
+    }
+    .prov, .city { 
+      position: absolute; transform: translate(-50%, -50%); background: none; border: none; 
+      cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; z-index: 3; 
+    }
+    .prov-label { 
+      background: #fff; color: #6E665C; font-size: 13px; font-weight: 700; 
+      padding: 6px 13px; border-radius: 16px; 
+      box-shadow: 0 4px 12px rgba(70,55,40,.12); display: flex; align-items: center; gap: 4px; 
+    }
+    .prov-on .prov-label { 
+      background: #EE6C4D; color: #fff; 
+      box-shadow: 0 6px 16px rgba(238,108,77,.4); font-size: 14px; 
+    }
+    .prov-count { 
+      font-size: 10.5px; font-weight: 700; color: #EE6C4D; background: #fff; 
+      padding: 1px 8px; border-radius: 12px; box-shadow: 0 3px 8px rgba(70,55,40,.12); 
+    }
+    .prov-glow { 
+      position: absolute; top: 50%; left: 50%; width: 52px; height: 52px; 
+      transform: translate(-50%,-50%); border-radius: 50%; background: #EE6C4D; opacity: .25; 
+      animation: pulse 1.8s ease-in-out infinite; z-index: -1; 
+    }
+    @keyframes pulse { 
+      0%,100% { transform: translate(-50%,-50%) scale(1); opacity: .25; } 
+      50% { transform: translate(-50%,-50%) scale(1.6); opacity: 0; } 
+    }
+    .city-icon { 
+      width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #8C8278; 
+      display: flex; align-items: center; justify-content: center; 
+      box-shadow: 0 4px 12px rgba(70,55,40,.14); 
+    }
+    .city-on .city-icon { 
+      background: #EE6C4D; color: #fff; 
+      box-shadow: 0 6px 16px rgba(238,108,77,.42); 
+    }
+    .city-label { 
+      font-size: 12.5px; font-weight: 700; color: #4A4239; 
+      background: rgba(251,247,239,.85); padding: 2px 9px; border-radius: 12px; 
+    }
+    .city-label b { color: #EE6C4D; }
+    .cs-wrap { position: absolute; inset: 0; }
+    .cs-map { position: absolute; top: 0; left: 0; right: 0; height: 62%; overflow: hidden; }
+    .map-label { 
+      position: absolute; transform: translate(-50%,-50%); font-size: 11px; font-weight: 700; 
+      color: #8E8478; background: rgba(251,247,239,.55); padding: 0 5px; border-radius: 8px; 
+      pointer-events: none; white-space: nowrap; 
+    }
+    .pin { position: absolute; transform: translate(-50%, -50%); background: none; border: none; cursor: pointer; }
+    .pin-dot { 
+      width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; 
+      border: 2.5px solid #fff; box-shadow: 0 3px 9px rgba(40,30,20,.32); transition: transform .15s; 
+    }
+    .pin.on .pin-dot { 
+      transform: scale(1.22); 
+      box-shadow: 0 0 0 5px rgba(238,108,77,.25), 0 4px 10px rgba(40,30,20,.32); 
+    }
+    .pin:active .pin-dot { transform: scale(.92); }
+    .pin-new .pin-dot { 
+      animation: dropc .55s cubic-bezier(.2,1.3,.4,1) both, glowc 1.6s ease-in-out infinite .6s; 
+    }
+    @keyframes dropc { 
+      0% { transform: translateY(-40px) scale(.3); opacity: 0; } 
+      100% { transform: translateY(0) scale(1); opacity: 1; } 
+    }
+    @keyframes glowc { 
+      0%,100% { box-shadow: 0 3px 9px rgba(40,30,20,.32); } 
+      50% { box-shadow: 0 0 0 9px rgba(219,127,153,.4), 0 3px 9px rgba(40,30,20,.32); } 
+    }
+    .back-fab, .locate-fab { 
+      position: absolute; top: 14px; width: 38px; height: 38px; border-radius: 12px; 
+      background: #fff; border: none; display: flex; align-items: center; justify-content: center; 
+      color: #4A4239; box-shadow: 0 4px 12px rgba(70,55,40,.16); z-index: 6; cursor: pointer;
+    }
+    .back-fab { left: 14px; }
+    .locate-fab { right: 14px; color: #6E665C; }
+    .cs-sheet { 
+      position: absolute; left: 0; right: 0; bottom: 78px; top: 58%; 
+      background: #FBF7EF; border-radius: 26px 26px 0 0; 
+      box-shadow: 0 -8px 28px rgba(50,38,26,.16); 
+      display: flex; flex-direction: column; z-index: 7; 
+    }
+    .cs-handle { 
+      width: 40px; height: 4px; border-radius: 4px; background: #DDD3C4; 
+      margin: 9px auto 4px; flex: 0 0 auto; 
+    }
+    .cs-head { 
+      display: flex; justify-content: space-between; align-items: flex-end; 
+      padding: 4px 18px 8px; flex: 0 0 auto; 
+    }
+    .cs-title { font-size: 21px; font-weight: 800; letter-spacing: .5px; }
+    .cs-mine { 
+      border: none; background: #fff; color: #4A4239; font-size: 12.5px; font-weight: 700; 
+      padding: 7px 13px; border-radius: 16px; 
+      box-shadow: 0 3px 10px rgba(70,55,40,.1); display: flex; align-items: center; gap: 5px; 
+      cursor: pointer;
+    }
+    .cs-chips { padding: 2px 18px 10px; flex: 0 0 auto; }
+    .cs-list { 
+      flex: 1; overflow-y: auto; padding: 2px 14px 14px; 
+      display: flex; flex-direction: column; gap: 10px; 
+    }
+    .cs-card { 
+      display: flex; gap: 12px; align-items: center; background: #fff; border-radius: 16px; 
+      padding: 11px; box-shadow: 0 3px 10px rgba(70,55,40,.05); cursor: pointer; 
+      border: 2px solid transparent; transition: border-color .15s, box-shadow .15s; 
+    }
+    .cs-card.on { 
+      border-color: #EE6C4D; 
+      box-shadow: 0 6px 18px rgba(238,108,77,.2); 
+    }
+    .cs-card-body { flex: 1; min-width: 0; }
+    .cs-card-top { display: flex; align-items: center; gap: 7px; }
+    .cs-name { 
+      font-size: 14.5px; font-weight: 700; 
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; 
+    }
+    .cs-card-reason { 
+      color: #7A7166; font-size: 12px; line-height: 1.4; margin: 3px 0; 
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; 
+    }
+    .cs-card-meta { 
+      color: #B0A89D; font-size: 11px; display: flex; align-items: center; gap: 3px; 
+    }
+    .cs-amap { 
+      flex: 0 0 auto; border: none; background: #EE6C4D; color: #fff; 
+      width: 40px; height: 40px; border-radius: 12px; 
+      display: flex; align-items: center; justify-content: center; 
+      box-shadow: 0 4px 12px rgba(238,108,77,.3); cursor: pointer;
+    }
+    .cs-amap:active { transform: scale(.94); }
+    .btn-primary { 
+      flex: 1; border: none; background: #EE6C4D; color: #fff; font-size: 14px; font-weight: 700; 
+      padding: 13px; border-radius: 14px; display: flex; align-items: center; justify-content: center; 
+      gap: 6px; box-shadow: 0 6px 16px rgba(238,108,77,.34); cursor: pointer;
+    }
+    .btn-primary.wide { flex: 2; }
+    .btn-primary:active { transform: scale(.98); }
+    .btn-ghost { 
+      flex: 1; border: 1.5px solid #E7DECF; background: #fff; color: #6E665C; 
+      font-size: 14px; font-weight: 700; padding: 12px; border-radius: 14px; 
+      display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+    }
+    .lib-list { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .lib-card { 
+      display: flex; gap: 13px; align-items: center; background: #fff; border-radius: 18px; 
+      padding: 13px; box-shadow: 0 4px 14px rgba(70,55,40,.06); cursor: pointer; 
+    }
+    .lib-body { flex: 1; min-width: 0; }
+    .lib-name { font-size: 15.5px; font-weight: 700; }
+    .lib-line { display: flex; align-items: center; gap: 7px; margin: 5px 0 6px; }
+    .lib-reason { 
+      color: #9A9085; font-size: 12px; line-height: 1.45; 
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; 
+    }
+    .chev { color: #C9C0B4; flex: 0 0 auto; }
+    .drop { 
+      width: 100%; margin-top: 20px; background: #fff; border: 2px dashed #E7C9BC; 
+      border-radius: 22px; padding: 26px; display: flex; flex-direction: column; 
+      align-items: center; gap: 7px; cursor: pointer; 
+      box-shadow: 0 6px 18px rgba(238,108,77,.08); 
+    }
+    .drop:active { transform: scale(.99); }
+    .drop-icon { 
+      width: 56px; height: 56px; border-radius: 18px; 
+      background: linear-gradient(135deg,#FF8A6B,#EE6C4D); color: #fff; 
+      display: flex; align-items: center; justify-content: center; 
+      box-shadow: 0 8px 18px rgba(238,108,77,.3); 
+    }
+    .drop-title { font-size: 16px; font-weight: 800; margin-top: 4px; }
+    .drop-hint { 
+      color: #A99F93; font-size: 12.5px; display: flex; align-items: center; gap: 4px; 
+    }
+    .link-row { 
+      display: flex; align-items: center; gap: 11px; background: #fff; border-radius: 15px; 
+      padding: 15px 16px; margin-top: 12px; font-size: 14.5px; font-weight: 600; 
+      color: #4A4239; box-shadow: 0 3px 10px rgba(70,55,40,.05); 
+    }
+    .link-row.ghost { color: #8C8278; font-weight: 500; }
+    .link-row span { flex: 1; }
+    .mini { 
+      border: none; background: #2A2521; color: #fff; font-size: 12.5px; font-weight: 700; 
+      padding: 6px 14px; border-radius: 10px; cursor: pointer;
+    }
+    .recent-h { margin: 24px 2px 12px; font-size: 13px; font-weight: 700; color: #8C8278; }
+    .recent-row { display: flex; align-items: center; gap: 11px; padding: 9px 2px; }
+    .recent-name { flex: 1; font-size: 14px; font-weight: 600; }
+    .recent-tag { color: #A99F93; font-size: 11.5px; }
+    .me-card { 
+      display: flex; align-items: center; gap: 14px; background: #fff; border-radius: 20px; 
+      padding: 18px; margin: 18px 0 16px; box-shadow: 0 4px 14px rgba(70,55,40,.06); 
+    }
+    .avatar { 
+      width: 54px; height: 54px; border-radius: 50%; 
+      background: linear-gradient(135deg,#2E9E8F,#4F8A55); 
+      display: flex; align-items: center; justify-content: center; 
+    }
+    .me-name { font-size: 16px; font-weight: 800; margin-bottom: 4px; }
+    .me-row { 
+      display: flex; justify-content: space-between; align-items: center; 
+      background: #fff; border-radius: 15px; padding: 16px; margin-bottom: 10px; 
+      font-size: 14.5px; font-weight: 600; color: #4A4239; 
+      box-shadow: 0 3px 10px rgba(70,55,40,.05); cursor: pointer;
+    }
+    .tabbar { 
+      position: absolute; left: 0; right: 0; bottom: 0; height: 78px; 
+      background: rgba(251,247,239,.92); backdrop-filter: blur(12px); 
+      border-top: 1px solid #ECE3D4; display: flex; align-items: center; 
+      justify-content: space-around; padding-bottom: 8px; z-index: 9; 
+    }
+    .tab { 
+      background: none; border: none; display: flex; flex-direction: column; 
+      align-items: center; gap: 3px; color: #B5AB9E; font-size: 10.5px; 
+      font-weight: 600; width: 64px; cursor: pointer;
+    }
+    .tab.on { color: #2A2521; }
+    .fab { 
+      width: 56px; height: 56px; border-radius: 20px; border: none; margin-bottom: 14px; 
+      background: linear-gradient(135deg,#FF8A6B,#EE6C4D); color: #fff; 
+      display: flex; align-items: center; justify-content: center; 
+      box-shadow: 0 10px 22px rgba(238,108,77,.4); cursor: pointer;
+    }
+    .fab:active { transform: scale(.95); }
+    .overlay { 
+      position: absolute; inset: 0; z-index: 20; background: rgba(35,28,22,.5); 
+      backdrop-filter: blur(3px); display: flex; align-items: center; 
+      justify-content: center; animation: fade .25s both; 
+    }
+    .overlay.bottom { align-items: flex-end; }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    .scan-card { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+    .scan-shot { 
+      position: relative; width: 200px; background: #fff; border-radius: 16px; 
+      padding: 14px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.4); 
+    }
+    .shot-bar { display: flex; gap: 5px; margin-bottom: 12px; }
+    .shot-bar .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .dot.r { background: #FF6B5B; }
+    .dot.y { background: #FFC53D; }
+    .dot.g { background: #36C76A; }
+    .shot-img { 
+      height: 86px; border-radius: 10px; 
+      background: linear-gradient(135deg,#F6D6E0,#E3A6BB); margin-bottom: 12px; 
+    }
+    .shot-line { height: 9px; border-radius: 5px; background: #EEE6DA; margin-bottom: 8px; }
+    .w70 { width: 70%; }
+    .w90 { width: 90%; }
+    .w50 { width: 50%; }
+    .scan-laser { 
+      position: absolute; left: 0; right: 0; height: 36px; top: 0; 
+      background: linear-gradient(rgba(238,108,77,0), rgba(238,108,77,.55), rgba(238,108,77,0)); 
+      animation: scan 1.6s ease-in-out infinite; 
+    }
+    @keyframes scan { 0% { top: -10%; } 50% { top: 90%; } 100% { top: -10%; } }
+    .scan-text { 
+      color: #fff; font-size: 14px; font-weight: 700; 
+      display: flex; align-items: center; gap: 7px; 
+    }
+    .confirm { 
+      width: 100%; background: #FBF7EF; border-radius: 26px 26px 0 0; 
+      padding: 12px 20px 24px; animation: rise .34s cubic-bezier(.2,1,.3,1) both; 
+      max-height: 90%; overflow-y: auto; 
+    }
+    @keyframes rise { 
+      from { transform: translateY(40px); opacity: 0; } 
+      to { transform: translateY(0); opacity: 1; } 
+    }
+    .confirm-handle { 
+      width: 40px; height: 4px; border-radius: 4px; background: #DDD3C4; 
+      margin: 4px auto 16px; 
+    }
+    .confirm-head { 
+      font-size: 13px; font-weight: 700; color: #4F8A55; 
+      display: flex; align-items: center; gap: 6px; margin-bottom: 16px; 
+    }
+    .confirm-head .ok { background: #4F8A55; color: #fff; border-radius: 50%; padding: 2px; }
+    .confirm-top { display: flex; gap: 14px; align-items: center; margin-bottom: 18px; }
+    .confirm-name { font-size: 19px; font-weight: 800; margin-bottom: 7px; }
+    .fields { 
+      background: #fff; border-radius: 18px; padding: 4px 16px; 
+      box-shadow: 0 4px 14px rgba(70,55,40,.06); 
+    }
+    .field { 
+      display: flex; gap: 14px; padding: 13px 0; 
+      border-bottom: 1px solid #F1EBE0; 
+    }
+    .field:last-child { border-bottom: none; }
+    .field-k { color: #A99F93; font-size: 13px; width: 76px; flex: 0 0 auto; }
+    .field-v { color: #2A2521; font-size: 13.5px; font-weight: 600; line-height: 1.5; flex: 1; }
+    .field-v.tagline { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tag { 
+      background: #F1EBE0; color: #6E665C; font-size: 11.5px; font-weight: 600; 
+      padding: 3px 10px; border-radius: 20px; 
+    }
+    .confirm-actions { display: flex; gap: 10px; margin-top: 18px; }
+    .toast { 
+      position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 30; 
+      background: #2A2521; color: #fff; font-size: 13px; font-weight: 600; 
+      padding: 11px 18px; border-radius: 22px; display: flex; align-items: center; 
+      gap: 7px; box-shadow: 0 10px 26px rgba(0,0,0,.3); animation: rise .3s both; 
+    }
+    .info-badge {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+      background: #2A2521; color: #fff; padding: 12px 24px; border-radius: 12px;
+      font-size: 14px; font-weight: 600; z-index: 100;
+      box-shadow: 0 10px 30px rgba(0,0,0,.3);
+    }
+  </style>
+</head>
+<body>
+  <div class="info-badge">行迹 · TripDots - 旅行收藏地图 Demo</div>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+    const { 
+      Plus, Map: MapIcon, BookMarked, User, Camera, Link2, ChevronLeft, Crosshair,
+      Coffee, UtensilsCrossed, Mountain, Compass, Landmark, Cake, Flag,
+      MapPin, Navigation, ChevronRight, Check, Search, Sparkles, X, PencilLine, Heart
+    } = lucideReact;
+
+    const MAP = {
+      china: {
+        provs: [
+          "M150.8,241.1 148.4,242.6 149.8,244.1 148.4,245.8 144.4,247.5 143.9,246.6 140.5,248.3 137.5,250.5 136.5,252.7 132.1,253.0 129.6,258.7 128.1,260.4 128.1,262.1 115.8,265.1 116.8,266.6 118.2,266.1 117.8,268.8 122.2,273.0 118.7,274.7 119.2,275.7 120.7,276.2 120.7,278.6 119.7,278.9 114.8,277.7 114.3,278.6 113.3,278.6 106.9,276.4 100.0,276.7 93.6,278.1 93.1,279.9 90.1,280.9 87.2,280.6 82.2,282.6 76.3,282.3 74.8,280.9 72.3,280.6 69.9,282.8 67.9,283.3 61.0,282.3 60.0,283.1 60.5,283.8 60.0,283.6 58.0,285.8 57.5,287.5 53.6,287.8 53.1,288.5 48.7,286.3 47.7,281.9 44.2,282.1 40.8,281.1 39.3,279.9 37.3,280.1 35.8,278.9 36.3,276.4 35.3,275.2 33.4,274.9 32.9,273.7 29.9,274.0 27.9,273.0 27.9,272.2 29.9,272.2 31.4,271.0 29.9,270.3 30.4,269.3 29.9,265.3 26.9,264.1 25.5,264.8 24.0,264.6 23.5,263.1 24.0,262.4 22.0,260.1 24.5,259.4 24.0,257.9 25.0,256.4 29.9,254.7 29.4,253.7 31.9,254.2 33.8,253.0 34.8,255.0 38.3,254.5 41.2,251.0 45.2,251.0 48.2,249.8 48.2,248.8 59.5,245.1 60.0,240.6 61.5,240.4 61.0,239.4 63.0,238.7 61.0,233.2 61.0,230.8 58.5,229.5 58.5,228.8 68.4,226.3 70.4,227.3 72.8,227.3 71.4,224.8 75.8,216.0 79.3,217.2 85.2,217.2 86.2,217.9 89.6,216.9 90.6,215.7 89.6,211.0 91.1,209.3 95.5,208.6 97.0,207.1 96.5,206.3 97.0,205.3 102.5,205.1 102.9,206.1 102.0,206.6 103.9,207.6 103.4,208.3 106.4,209.5 107.4,210.8 109.9,211.8 112.3,211.5 113.3,212.5 115.3,212.5 116.8,213.5 117.8,216.0 119.7,217.4 120.7,219.7 119.7,221.1 120.7,222.9 118.7,224.3 119.7,227.3 134.5,228.8 141.4,232.2 144.9,232.5 144.9,234.0 147.9,238.4 150.8,241.1Z",
+          "M52.6,289.5 53.6,287.8 57.5,287.5 58.0,285.8 60.0,283.6 60.5,283.8 60.0,283.1 61.0,282.3 67.9,283.3 69.9,282.8 72.3,280.6 74.8,280.9 76.3,282.3 82.2,282.6 87.2,280.6 90.1,280.9 93.1,279.9 93.6,278.1 100.0,276.7 106.9,276.4 113.3,278.6 111.3,278.9 113.3,280.4 113.3,282.3 111.8,282.6 112.3,285.3 113.8,285.6 113.3,286.5 113.8,288.3 112.8,290.2 115.3,293.2 118.7,295.2 122.7,295.2 125.7,296.9 131.6,297.4 134.5,298.9 136.0,298.4 138.0,299.4 138.0,301.6 140.5,303.1 143.4,302.6 144.9,304.1 148.4,303.6 150.8,305.1 152.3,304.6 153.8,305.6 155.3,305.1 156.3,306.6 158.3,306.1 160.3,307.6 161.3,306.1 163.3,307.1 164.3,305.6 166.3,306.1 168.3,305.1 170.3,306.1 171.3,304.6 173.3,305.1 174.3,303.6 176.3,304.1 177.3,302.6 179.3,303.1 180.3,301.6 182.3,302.1 183.3,300.6 185.3,301.1 186.3,299.6 188.3,300.1 189.3,298.6 191.3,299.1 192.3,297.6 194.3,298.1 195.3,296.6 197.3,297.1 198.3,295.6 200.3,296.1 201.3,294.6 203.3,295.1 204.3,293.6 206.3,294.1 207.3,292.6 209.3,293.1 210.3,291.6 212.3,292.1 213.3,290.6 215.3,291.1 216.3,289.6 218.3,290.1 219.3,288.6 221.3,289.1 222.3,287.6 224.3,288.1 225.3,286.6 227.3,287.1 228.3,285.6 230.3,286.1 231.3,284.6 233.3,285.1 234.3,283.6 236.3,284.1 237.3,282.6 239.3,283.1 240.3,281.6 242.3,282.1 243.3,280.6 245.3,281.1 246.3,279.6 248.3,280.1 249.3,278.6 251.3,279.1 252.3,277.6 254.3,278.1 255.3,276.6 257.3,277.1 258.3,275.6 260.3,276.1 261.3,274.6 263.3,275.1 264.3,273.6 266.3,274.1 267.3,272.6 269.3,273.1 270.3,271.6 272.3,272.1 273.3,270.6 275.3,271.1 276.3,269.6 278.3,270.1 279.3,268.6 281.3,269.1 282.3,267.6 284.3,268.1 285.3,266.6 287.3,267.1 288.3,265.6 290.3,266.1 291.3,264.6 293.3,265.1 294.3,263.6 296.3,264.1 297.3,262.6 299.3,263.1 300.3,261.6 302.3,262.1 303.3,260.6 305.3,261.1 306.3,259.6 308.3,260.1 309.3,258.6 311.3,259.1 312.3,257.6 314.3,258.1 315.3,256.6 317.3,257.1 318.3,255.6 320.3,256.1 321.3,254.6 323.3,255.1 324.3,253.6 326.3,254.1 327.3,252.6 329.3,253.1 330.3,251.6 332.3,252.1 333.3,250.6 335.3,251.1 336.3,249.6 338.3,250.1 339.3,248.6 341.3,249.1 342.3,247.6 344.3,248.1 345.3,246.6 347.3,247.1 348.3,245.6 350.3,246.1 351.3,244.6 353.3,245.1 354.3,243.6 356.3,244.1 357.3,242.6 359.3,243.1 360.3,241.6 362.3,242.1 363.3,240.6 365.3,241.1 366.3,239.6 368.3,240.1 369.3,238.6 371.3,239.1 372.3,237.6 374.3,238.1 375.3,236.6 377.3,237.1 378.3,235.6 380.3,236.1 381.3,234.6 383.3,235.1 384.3,233.6 386.3,234.1 387.3,232.6 389.3,233.1 390.3,231.6"
+        ],
+        hunan: "M230,220 L240,215 L250,218 L255,225 L260,230 L258,240 L250,245 L240,248 L230,245 L225,235 L228,225 Z",
+        btns: [
+          { name: "湖南", x: 62, y: 48, active: true },
+          { name: "广东", x: 65, y: 65, active: false },
+          { name: "四川", x: 30, y: 45, active: false },
+          { name: "浙江", x: 72, y: 38, active: false },
+          { name: "北京", x: 55, y: 18, active: false }
+        ]
+      },
+      hunan: {
+        cities: [
+          "M180,200 L200,190 L220,195 L240,200 L250,210 L245,225 L230,235 L210,240 L190,235 L180,220 Z",
+          "M250,210 L270,205 L280,215 L285,230 L275,240 L260,245 L250,235 L245,225 Z"
+        ],
+        changsha: "M200,210 L230,200 L260,210 L265,230 L250,245 L220,250 L200,240 L195,225 Z",
+        btns: [
+          { name: "长沙", x: 55, y: 45, active: true },
+          { name: "张家界", x: 30, y: 35, active: false },
+          { name: "岳阳", x: 60, y: 25, active: false },
+          { name: "湘潭", x: 50, y: 55, active: false }
+        ]
+      },
+      changsha: {
+        districts: [
+          "M100,100 L150,80 L200,90 L220,120 L210,160 L170,180 L120,170 L90,140 Z",
+          "M200,90 L260,85 L290,110 L280,150 L240,170 L210,160 L220,120 Z",
+          "M120,170 L170,180 L210,160 L240,170 L230,210 L190,230 L140,220 L110,195 Z"
+        ],
+        river: "M80,150 Q150,120 220,140 Q290,160 350,140",
+        park: { x: 35, y: 35 },
+        labels: [
+          { t: "岳麓区", x: 30, y: 30 },
+          { t: "开福区", x: 65, y: 25 },
+          { t: "天心区", x: 50, y: 60 },
+          { t: "湘江", x: 45, y: 45 }
+        ],
+        pins: {
+          1: { x: 55, y: 45 },
+          2: { x: 52, y: 48 },
+          3: { x: 30, y: 35 },
+          4: { x: 25, y: 40 },
+          5: { x: 48, y: 52 },
+          6: { x: 58, y: 42 },
+          7: { x: 50, y: 55 },
+          8: { x: 53, y: 50 },
+          9: { x: 35, y: 65 },
+          10: { x: 62, y: 30 },
+          99: { x: 56, y: 44 }
+        }
+      }
+    };
+
+    const CATS = {
+      food:    { label: "美食",   color: "#EE6C4D", Icon: UtensilsCrossed, grad: ["#FFD9C7", "#F4A07F"] },
+      cafe:    { label: "咖啡",   color: "#9A6A45", Icon: Coffee,          grad: ["#E8D5C0", "#C49A74"] },
+      sight:   { label: "景点",   color: "#2E9E8F", Icon: Landmark,        grad: ["#C7E7E0", "#7FC7BB"] },
+      tour:    { label: "周边游", color: "#5B8DEF", Icon: Compass,         grad: ["#CFE0FB", "#9FB9EF"] },
+      dessert: { label: "甜品",   color: "#DB7F99", Icon: Cake,            grad: ["#F6D6E0", "#E3A6BB"] },
+    };
+
+    const SEED = [
+      { id: 1, name: "费大厨辣椒炒肉", cat: "food",  area: "五一商圈", addr: "黄兴中路 88 号",
+        reason: "本地人常去的湘菜，小炒黄牛肉招牌，适合朋友聚餐。", source: "小红书" },
+      { id: 2, name: "五一广场小吃",   cat: "food",  area: "五一广场", addr: "坡子街一带",
+        reason: "小吃集中，臭豆腐糖油粑粑必吃，适合晚上逛。", source: "小红书" },
+      { id: 3, name: "三顿半概念店",   cat: "cafe",  area: "河西",     addr: "麓谷企业广场",
+        reason: "长沙本土咖啡，店内很出片，工作日人少。", source: "小红书" },
+      { id: 4, name: "岳麓山",         cat: "sight", area: "岳麓区",   addr: "登高路 58 号",
+        reason: "适合半日游，登顶可以俯瞰湘江和整座城市。", source: "小红书" },
+      { id: 5, name: "橘子洲",         cat: "tour",  area: "橘子洲",   addr: "橘子洲头",
+        reason: "适合散步和拍照，周末晚上有烟花。", source: "小红书" },
+      { id: 6, name: "茶颜悦色 IFS 店", cat: "cafe", area: "五一商圈", addr: "国金中心 IFS",
+        reason: "长沙必喝奶茶，幽兰拿铁招牌，IFS 店排队短一些。", source: "小红书" },
+      { id: 7, name: "超级文和友",     cat: "food",  area: "海信广场", addr: "湘江中路",
+        reason: "复古市井场景超出片，小龙虾和臭豆腐，排队是常态。", source: "小红书" },
+      { id: 8, name: "太平街",         cat: "tour",  area: "太平街",   addr: "太平老街",
+        reason: "老长沙石板街，小吃和文创集中，晚上灯火很有氛围。", source: "小红书" },
+      { id: 9, name: "谢子龙影像艺术馆", cat: "sight", area: "洋湖",   addr: "潇湘南路",
+        reason: "免费摄影美术馆，极简白色建筑，出片圣地。", source: "小红书" },
+      { id: 10, name: "湖南博物院",    cat: "sight", area: "开福区",   addr: "东风路 50 号",
+        reason: "马王堆汉墓藏品镇馆，建议提前在公众号预约。", source: "小红书" },
+    ];
+
+    const NEW_PLACE = {
+      id: 99, name: "墨茉点心局", cat: "dessert", area: "五一商圈", addr: "国金街 IFS 旁",
+      reason: "长沙网红中式点心，麻薯和提子麻薯必买，五一门店多。", source: "小红书",
+      tags: ["小众", "适合拍照", "周末"],
+    };
+
+    function App() {
+      const [tab, setTab] = useState("map");
+      const [level, setLevel] = useState("china");
+      const [flow, setFlow] = useState(null);
+      const [filter, setFilter] = useState("全部");
+      const [selected, setSelected] = useState(null);
+      const [places, setPlaces] = useState(SEED);
+      const [justAdded, setJustAdded] = useState(null);
+      const [toast, setToast] = useState(null);
+
+      const showToast = (t) => { setToast(t); setTimeout(() => setToast(null), 1700); };
+      const startScan = () => { setTab("map"); setFlow("scanning"); setTimeout(() => setFlow("confirm"), 1900); };
+      const confirmSave = () => {
+        setPlaces((p) => [...p, NEW_PLACE]);
+        setFlow(null); setTab("map"); setLevel("changsha"); setFilter("全部");
+        setJustAdded(NEW_PLACE.id);
+        setTimeout(() => setSelected(NEW_PLACE.id), 800);
+        setTimeout(() => setJustAdded(null), 3400);
+      };
+
+      const filterCats = ["全部", "美食", "咖啡", "景点", "周边游"];
+      const visible = places.filter((p) => filter === "全部" || CATS[p.cat].label === filter);
+
+      return (
+        <div className="frame-wrap">
+          <div className="phone">
+            <div className="statusbar">
+              <span>9:41</span>
+              <span className="brand">行迹 · TripDots</span>
+              <span className="dots">●●●</span>
+            </div>
+
+            <div className="screen">
+              {tab === "map" && (
+                <>
+                  {level !== "changsha" && (
+                    <div className="map-top">
+                      {level === "china" && <div className="crumb-title">我的旅行大陆</div>}
+                      {level === "hunan" && (
+                        <button className="crumb" onClick={() => { setLevel("china"); setSelected(null); }}>
+                          <ChevronLeft size={18} /> 中国 · <b>湖南</b>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="map-canvas zoom" key={level}>
+                    {level === "china" && (
+                      <ChinaView onEnter={(b) => b.active ? setLevel("hunan") : showToast(`${b.name} · 即将开放`)} />
+                    )}
+                    {level === "hunan" && (
+                      <HunanView onEnter={(b) => b.active ? setLevel("changsha") : showToast(`${b.name} · 暂无收藏，去导入`)} />
+                    )}
+                    {level === "changsha" && (
+                      <ChangshaView
+                        places={visible} all={places} justAdded={justAdded}
+                        selected={selected} onSelect={setSelected}
+                        filter={filter} setFilter={setFilter} filterCats={filterCats}
+                        onBack={() => { setLevel("hunan"); setSelected(null); }}
+                        onAmap={() => showToast("正在打开高德地图导航…")}
+                      />
+                    )}
+                  </div>
+                </>
+              )}
+
+              {tab === "library" && <LibraryScreen places={places}
+                onJump={(id) => { setTab("map"); setLevel("changsha"); setSelected(id); }} />}
+              {tab === "import" && <ImportScreen onScan={startScan} places={places} />}
+              {tab === "me" && <MeScreen count={places.length} />}
+            </div>
+
+            <nav className="tabbar">
+              <Tab active={tab === "library"} icon={<BookMarked size={21} />} label="收藏库"
+                onClick={() => { setTab("library"); setSelected(null); }} />
+              <Tab active={tab === "map"} icon={<MapIcon size={21} />} label="地图"
+                onClick={() => setTab("map")} />
+              <button className="fab" onClick={() => { setTab("import"); setSelected(null); }}>
+                <Plus size={26} strokeWidth={2.6} />
+              </button>
+              <Tab active={tab === "me"} icon={<User size={21} />} label="我的"
+                onClick={() => { setTab("me"); setSelected(null); }} />
+            </nav>
+
+            {flow === "scanning" && <ScanOverlay />}
+            {flow === "confirm" && <ConfirmSheet place={NEW_PLACE} onCancel={() => setFlow(null)} onSave={confirmSave} />}
+            {toast && <div className="toast"><Navigation size={14} /> {toast}</div>}
+          </div>
+        </div>
+      );
+    }
+
+    function ChinaView({ onEnter }) {
+      const m = MAP.china;
+      return (
+        <div className="region">
+          <svg className="map-svg" viewBox="0 0 390 560" preserveAspectRatio="xMidYMid meet">
+            <rect width="390" height="560" fill="#BCDCE8" />
+            {m.provs.map((d, i) => <path key={i} d={d} fill="#EADFC8" stroke="#FBF7EF" strokeWidth="0.8" />)}
+            <path d={m.hunan} fill="#EE6C4D" stroke="#fff" strokeWidth="1.2" />
+          </svg>
+          {m.btns.map((b) => (
+            <button key={b.name} className={"prov" + (b.active ? " prov-on" : "")}
+              style={{ left: `${b.x}%`, top: `${b.y}%` }} onClick={() => onEnter(b)}>
+              {b.active && <span className="prov-glow" />}
+              <span className="prov-label">{b.active && <Flag size={12} />}{b.name}</span>
+              {b.active && <span className="prov-count">5 个收藏</span>}
+            </button>
+          ))}
+          <div className="hint-foot">点击省份下钻 · 当前仅「湖南」有收藏</div>
+        </div>
+      );
+    }
+
+    function HunanView({ onEnter }) {
+      const m = MAP.hunan;
+      const iconFor = (n) => n === "张家界" ? Mountain : (n === "长沙" ? Flag : MapPin);
+      return (
+        <div className="region">
+          <svg className="map-svg" viewBox="0 0 390 560" preserveAspectRatio="xMidYMid meet">
+            <rect width="390" height="560" fill="#EAF1DD" />
+            {m.cities.map((d, i) => <path key={i} d={d} fill="#EADFC8" stroke="#FBF7EF" strokeWidth="0.8" />)}
+            <path d={m.changsha} fill="#EE6C4D" stroke="#fff" strokeWidth="1.2" />
+          </svg>
+          {m.btns.map((b) => {
+            const Ico = iconFor(b.name);
+            return (
+              <button key={b.name} className={"city" + (b.active ? " city-on" : "")}
+                style={{ left: `${b.x}%`, top: `${b.y}%` }} onClick={() => onEnter(b)}>
+                {b.active && <span className="prov-glow" />}
+                <span className="city-icon"><Ico size={15} /></span>
+                <span className="city-label">{b.name}{b.active && <b> · 5</b>}</span>
+              </button>
+            );
+          })}
+          <div className="hint-foot">点击城市下钻 · 当前仅「长沙」有收藏</div>
+        </div>
+      );
+    }
+
+    function ChangshaView({ places, all, justAdded, selected, onSelect, filter, setFilter, filterCats, onBack, onAmap }) {
+      const m = MAP.changsha;
+      useEffect(() => {
+        if (selected != null) {
+          const el = document.getElementById("cscard-" + selected);
+          if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }, [selected]);
+
+      return (
+        <div className="cs-wrap">
+          <div className="cs-map">
+            <svg className="map-svg" viewBox="0 0 390 560" preserveAspectRatio="xMidYMid meet">
+              <rect width="390" height="560" fill="#EAF0E6" />
+              {m.districts.map((d, i) => <path key={i} d={d} fill="#F1E8D6" stroke="#DDCEAE" strokeWidth="0.9" />)}
+              <circle cx={m.park.x / 100 * 390} cy={m.park.y / 100 * 560} r="40" fill="#CDE3BA" opacity="0.9" />
+              <path d={m.river} fill="none" stroke="#AFD3E2" strokeWidth="22" strokeLinecap="round" />
+              <path d={m.river} fill="none" stroke="#9CC6D8" strokeWidth="1.5" opacity="0.5" />
+            </svg>
+
+            {m.labels.map((l) => (
+              <span key={l.t} className="map-label" style={{ left: `${l.x}%`, top: `${l.y}%` }}>{l.t}</span>
+            ))}
+
+            {places.map((p) => {
+              const { color, Icon } = CATS[p.cat];
+              const pos = m.pins[p.id]; if (!pos) return null;
+              const on = selected === p.id, isNew = justAdded === p.id;
+              return (
+                <button key={p.id} className={"pin" + (on ? " on" : "") + (isNew ? " pin-new" : "")}
+                  style={{ left: `${pos.x}%`, top: `${pos.y}%`, zIndex: on || isNew ? 5 : 3 }}
+                  onClick={() => onSelect(p.id)}>
+                  <span className="pin-dot" style={{ background: color }}>
+                    <Icon size={15} color="#fff" strokeWidth={2.3} />
+                  </span>
+                </button>
+              );
+            })}
+
+            <button className="back-fab" onClick={onBack}><ChevronLeft size={20} /></button>
+            <button className="locate-fab"><Crosshair size={18} /></button>
+          </div>
+
+          <div className="cs-sheet">
+            <div className="cs-handle" />
+            <div className="cs-head">
+              <div>
+                <div className="cs-title">长沙</div>
+                <div className="muted">{all.length} 个收藏 · 全部私密</div>
+              </div>
+              <button className="cs-mine"><Heart size={13} /> 我的收藏</button>
+            </div>
+            <div className="chips cs-chips">
+              {filterCats.map((c) => (
+                <button key={c} className={"chip" + (filter === c ? " on" : "")} onClick={() => setFilter(c)}>{c}</button>
+              ))}
+            </div>
+            <div className="cs-list">
+              {places.map((p) => {
+                const { label, color, Icon, grad } = CATS[p.cat];
+                return (
+                  <div key={p.id} id={"cscard-" + p.id}
+                    className={"cs-card" + (selected === p.id ? " on" : "")}
+                    onClick={() => onSelect(p.id)}>
+                    <div className="thumb sm" style={{ background: `linear-gradient(135deg, ${grad[0]}, ${grad[1]})` }}>
+                      <Icon size={20} color="#fff" />
+                    </div>
+                    <div className="cs-card-body">
+                      <div className="cs-card-top">
+                        <span className="cs-name">{p.name}</span>
+                        <span className="cat-pill sm" style={{ background: color }}>{label}</span>
+                      </div>
+                      <div className="cs-card-reason">{p.reason}</div>
+                      <div className="cs-card-meta"><MapPin size={11} /> {p.area} · 来源 小红书</div>
+                    </div>
+                    <button className="cs-amap" onClick={(e) => { e.stopPropagation(); onAmap(); }}>
+                      <Navigation size={16} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function LibraryScreen({ places, onJump }) {
+      return (
+        <div className="page">
+          <h1 className="h1">收藏库</h1>
+          <p className="sub">{places.length} 个地点 · 全部私密 · 长沙</p>
+          <div className="lib-list">
+            {places.map((p) => {
+              const { label, color, Icon, grad } = CATS[p.cat];
+              return (
+                <div key={p.id} className="lib-card" onClick={() => onJump(p.id)}>
+                  <div className="thumb sm" style={{ background: `linear-gradient(135deg, ${grad[0]}, ${grad[1]})` }}>
+                    <Icon size={20} color="#fff" />
+                  </div>
+                  <div className="lib-body">
+                    <div className="lib-name">{p.name}</div>
+                    <div className="lib-line">
+                      <span className="cat-pill sm" style={{ background: color }}>{label}</span>
+                      <span className="muted">{p.area}</span>
+                    </div>
+                    <div className="lib-reason">{p.reason}</div>
+                  </div>
+                  <ChevronRight size={18} className="chev" />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    function ImportScreen({ onScan, places }) {
+      return (
+        <div className="page">
+          <h1 className="h1">导入</h1>
+          <p className="sub">把小红书里看到的地点，收进你的旅行大陆</p>
+          <button className="drop" onClick={onScan}>
+            <div className="drop-icon"><Camera size={26} /></div>
+            <div className="drop-title">选择截图导入</div>
+            <div className="drop-hint">AI 自动识别店名、地址、推荐理由 <Sparkles size={13} /></div>
+          </button>
+          <div className="link-row"><Link2 size={18} /><span>粘贴小红书链接</span><button className="mini">解析</button></div>
+          <div className="link-row ghost"><PencilLine size={18} /><span>手动添加地点</span><ChevronRight size={16} /></div>
+          <div className="recent-h">最近导入</div>
+          {places.slice(-3).reverse().map((p) => {
+            const { label, Icon, grad } = CATS[p.cat];
+            return (
+              <div key={p.id} className="recent-row">
+                <div className="thumb xs" style={{ background: `linear-gradient(135deg, ${grad[0]}, ${grad[1]})` }}>
+                  <Icon size={15} color="#fff" />
+                </div>
+                <span className="recent-name">{p.name}</span>
+                <span className="recent-tag">已归档 · {label}</span>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    function ScanOverlay() {
+      return (
+        <div className="overlay">
+          <div className="scan-card">
+            <div className="scan-shot">
+              <div className="shot-bar"><span className="dot r" /><span className="dot y" /><span className="dot g" /></div>
+              <div className="shot-img" />
+              <div className="shot-line w70" /><div className="shot-line w90" /><div className="shot-line w50" />
+              <div className="scan-laser" />
+            </div>
+            <div className="scan-text"><Sparkles size={16} /> AI 正在识别地点信息…</div>
+          </div>
+        </div>
+      );
+    }
+
+    function ConfirmSheet({ place, onCancel, onSave }) {
+      const { label, color, Icon, grad } = CATS[place.cat];
+      const fields = [
+        ["地点名称", place.name], ["城市 / 区域", `长沙 · ${place.area}`],
+        ["地址", place.addr], ["类型", label], ["推荐理由", place.reason],
+      ];
+      return (
+        <div className="overlay bottom">
+          <div className="confirm">
+            <div className="confirm-handle" />
+            <div className="confirm-head"><Check size={16} className="ok" /> 识别完成，请确认</div>
+            <div className="confirm-top">
+              <div className="thumb" style={{ background: `linear-gradient(135deg, ${grad[0]}, ${grad[1]})` }}>
+                <Icon size={26} color="#fff" />
+              </div>
+              <div>
+                <div className="confirm-name">{place.name}</div>
+                <span className="cat-pill" style={{ background: color }}>{label}</span>
+              </div>
+            </div>
+            <div className="fields">
+              {fields.map(([k, v]) => (
+                <div key={k} className="field"><span className="field-k">{k}</span><span className="field-v">{v}</span></div>
+              ))}
+              <div className="field">
+                <span className="field-k">标签</span>
+                <span className="field-v tagline">{place.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>
+              </div>
+            </div>
+            <div className="confirm-actions">
+              <button className="btn-ghost" onClick={onCancel}>修改</button>
+              <button className="btn-primary wide" onClick={onSave}><Check size={16} /> 确认保存，加入地图</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function MeScreen({ count }) {
+      return (
+        <div className="page">
+          <h1 className="h1">我的</h1>
+          <div className="me-card">
+            <div className="avatar"><User size={26} color="#fff" /></div>
+            <div><div className="me-name">旅行收集者</div>
+              <div className="muted">已点亮 1 个省 · {count} 个地点 · 云端已同步</div></div>
+          </div>
+          {["默认地图 · 高德", "数据同步状态", "隐私设置 · 全部私密", "帮助与反馈"].map((t) => (
+            <div key={t} className="me-row">{t}<ChevronRight size={16} className="chev" /></div>
+          ))}
+        </div>
+      );
+    }
+
+    function Tab({ active, icon, label, onClick }) {
+      return (
+        <button className={"tab" + (active ? " on" : "")} onClick={onClick}>{icon}<span>{label}</span></button>
+      );
+    }
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>

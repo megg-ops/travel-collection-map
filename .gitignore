@@ -1,0 +1,30 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+.bun/
+*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 日志 / 环境
+*.log
+.env
+.env.*
+
+# 私人样本图（public repo，排除微信截图）
+微信图片_*.png
+
+# Windows Zone.Identifier
+*:Zone.Identifier
+
+# Brainstorm 临时文件
+.superpowers/
